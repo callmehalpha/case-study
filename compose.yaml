@@ -37,6 +37,24 @@ services:
     expose:
       - "9000"
 
+  horizon:
+    build:
+      context: .
+      dockerfile: docker/php-fpm/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./src:/var/www
+    networks:
+      - laravel
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: php artisan horizon
+
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped

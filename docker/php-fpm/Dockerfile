@@ -19,6 +19,7 @@ RUN apk add --no-cache \
     zip \
     bcmath \
     soap \
+    pcntl \
     && rm -rf /var/cache/apk/*
 
 # Install Redis extension
