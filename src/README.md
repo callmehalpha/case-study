@@ -1,59 +1,122 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# News Aggregator API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel API backend that aggregates news from NewsAPI, The Guardian, and BBC News.
 
-## About Laravel
+## Prerequisites
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Docker and Docker Compose
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Setup
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1. **Environment Configuration**
 
-## Learning Laravel
+   Copy the example environment file:
+   ```bash
+   cp src/.env.example src/.env
+   ```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+   Update `src/.env` with your API keys:
+   ```ini
+   NEWSAPI_KEY=your_newsapi_key
+   GUARDIAN_KEY=your_guardian_key
+   # BBC_API_BASE_URL is optional, defaults to https://bbc-news-api.vercel.app
+   ```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+2. **Start Docker**
 
-## Laravel Sponsors
+   I have provided a `compose.yaml` file. Start the containers:
+   ```bash
+   docker compose up -d
+   ```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+3. **Install Dependencies**
 
-### Premium Partners
+   If needed (already handled if reusing existing volume), run composer install:
+   ```bash
+   docker compose exec php-fpm composer install
+   ```
+   
+   Ensure migrations are run:
+   ```bash
+   docker compose exec php-fpm php artisan migrate
+   ```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+## Usage
 
-## Contributing
+### Syncing News
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Manually sync news from all sources:
+```bash
+docker compose exec php-fpm php artisan news:sync
+```
 
-## Code of Conduct
+Sync strictly one source:
+```bash
+docker compose exec php-fpm php artisan news:sync --source=guardian
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Sync from a specific date (if supported by client):
+```bash
+docker compose exec php-fpm php artisan news:sync --since="2025-01-01"
+```
 
-## Security Vulnerabilities
+### Scheduler
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+The scheduler is configured to run `news:sync` hourly. To run the scheduler worker locally:
+```bash
+docker compose exec php-fpm php artisan schedule:work
+```
 
-## License
+### Queue Monitoring (Horizon)
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project uses Laravel Horizon to monitor queues.
+- Dashboard URL: `http://localhost:8099/horizon`
+- Horizon is running as a separate service in Docker (`horizon`).
+- Queues are processed via Redis.
+
+### Testing
+
+Run the test suite (requires Docker):
+```bash
+docker compose exec php-fpm php artisan test
+```
+
+## API Endpoints
+
+Base URL: `http://localhost:8099/api/v1` (Port depends on your `compose.yaml`, default mapped to host)
+
+### Public
+
+- **GET /articles**: List articles.
+  - Params: `page`, `per_page`, `q` (keyword), `source` (comma-separated), `category`, `author`, `from` (date), `to` (date), `sort` (`published_at`|`relevance`).
+- **GET /articles/{id}**: Get single article.
+
+### Authentication
+
+- **POST /auth/register**: `{ "name": "...", "email": "...", "password": "...", "password_confirmation": "..." }`
+- **POST /auth/login**: `{ "email": "...", "password": "..." }`
+- **POST /auth/logout**: Header `Authorization: Bearer <token>`
+
+### User Preferences (Authenticated)
+
+- **GET /me/preferences**: Get saved preferences.
+- **PUT /me/preferences**: Update preferences.
+  - Body: `{ "sources": ["bbc","guardian"], "categories": ["tech"], "authors": [] }`
+- **GET /me/feed**: Personalized feed based on preferences + any additional query filters.
+
+## Design & Architecture
+
+- **Clean Architecture**: Services (`ArticleIngestionService`), DTOs (`ExternalArticleDTO`), Contracts (`NewsSourceClient`).
+- **Adapter Pattern**: Each news source has its own client implementation (`NewsApiClient`, `GuardianClient`, `BbcClient`).
+- **Commands & Jobs**: Syncing is handled via `NewsSyncCommand` dispatching `SyncNewsSourceJob` for scalability.
+- **Sanctum Auth**: Simple token-based authentication.
+- **Queue Monitoring**: Laravel Horizon.
+- **Standardized Response**: All articles are normalized to a common schema.
+
+## Notes & TODOs
+
+- BBC API is unofficial; `BbcClient` is implemented based on scraped API structure.
+- NewsAPI `top-headlines` is used for syncing default news.
+- Rate limiting is handled via basic `retry` middleware in HTTP client, but production apps should respect specific headers.
+- Duplicate checked by `external_id` (if available) or `url`.
+

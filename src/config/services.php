@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    'newsapi' => [
+        'key' => env('NEWSAPI_KEY'),
+    ],
+
+    'guardian' => [
+        'key' => env('GUARDIAN_KEY'),
+    ],
+
+    'bbc' => [
+        'base_url' => env('BBC_API_BASE_URL', 'https://bbc-news-api.vercel.app'),
+    ],
 ];
